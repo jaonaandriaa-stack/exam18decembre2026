@@ -26,6 +26,36 @@ final class Tarif
         return $noel ? 5 : ($haute ? 3 : 1);
     }
 
+    /**
+     * R5 + R6 : base * saison * week-end / 10 000, arrondi a l'ariary le plus
+     * proche (0,5 vers le haut) uniquement avec des entiers.
+     */
+    public static function prixNuit(int $base, string $nuit): int
+    {
+        $saison = Saison::de($nuit);
+        $weekEnd = Saison::estWeekEnd($nuit) ? 120 : 100;
+        return intdiv($base * $saison * $weekEnd + 5000, 10000);
+    }
+
+    /** @return array<int, array{0: string, 1: int}> paires nuit / prix */
+    public static function detailNuits(int $base, array $nuits): array
+    {
+        $detail = [];
+        foreach ($nuits as $nuit) {
+            $detail[] = [$nuit, self::prixNuit($base, $nuit)];
+        }
+        return $detail;
+    }
+
+    public static function sousTotal(int $base, array $nuits): int
+    {
+        $total = 0;
+        foreach ($nuits as $nuit) {
+            $total += self::prixNuit($base, $nuit);
+        }
+        return $total;
+    }
+
     /** Refus de sejour trop court, ou null si le sejour est assez long. */
     public static function controleSejourMinimal(Demande $demande): ?string
     {
