@@ -40,7 +40,9 @@ final class Saison
     public static function estWeekEnd(string $nuit): bool
     {
         $date = Dates::lire($nuit);
-        return $date !== null && (int) $date->format('N') >= 5;
+        // format('N') : 1 = lundi ... 7 = dimanche. Seuls vendredi et samedi.
+        $jour = $date !== null ? (int) $date->format('N') : 0;
+        return $jour === 5 || $jour === 6;
     }
 
     /** 24 decembre - 1er janvier inclus : declenche 5 nuits minimum (R7). */

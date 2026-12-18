@@ -9,7 +9,9 @@ require __DIR__ . '/../vendor/autoload.php';
 
 use Bungalows\Base;
 use Bungalows\Demande;
+use Bungalows\Devis;
 use Bungalows\Disponibilite;
+use Bungalows\Tarif;
 
 $failures = 0;
 $total = 0;
@@ -107,6 +109,60 @@ foreach ($cas as [$titre, $champs, $motif]) {
         essai($titre, contient($erreurs, $motif));
     }
 }
+
+echo PHP_EOL . '=== Niveau 2 : tarification ===' . PHP_EOL;
+
+function avecEmail(array $champs, string $email): array
+{
+    $champs['email'] = $email;
+    return $champs;
+}
+
+function verifierDevis(
+    string $titre,
+    array $champs,
+    string $jour,
+    int $nuits,
+    int $sousTotal,
+    string $typeRemise,
+    int $remise,
+    int $net,
+    int $taxe,
+    int $acompte,
+): void {
+    $db = Base::ouvrir();
+    $devis = Devis::calculer($db, Demande::depuisTableau($champs), $jour);
+    $reussi = $devis->nbNuits === $nuits
+        && $devis->sousTotal === $sousTotal
+        && $devis->typeRemise === $typeRemise
+        && $devis->remise === $remise
+        && $devis->net === $net
+        && $devis->taxe === $taxe
+        && $devis->acompte === $acompte;
+    essai($titre . ' (' . $devis->sousTotal . ' / ' . $devis->net . ' / ' . $devis->acompte . ')', $reussi);
+}
+
+$inconnu = 'inconnu@exemple.mg';
+essai('Prix jeudi 4 fevrier 2027', Tarif::prixNuit(180000, '2027-02-04') === 180000);
+essai('Prix vendredi 5 fevrier 2027', Tarif::prixNuit(180000, '2027-02-05') === 216000);
+essai('Prix vendredi 16 juillet 2027', Tarif::prixNuit(180000, '2027-07-16') === 324000);
+
+verifierDevis('A Vanille 4 -> 7 fevrier', avecEmail(d(2, '2027-02-04', '2027-02-07'), $inconnu), '2026-12-18', 3, 612000, 'aucune', 0, 612000, 12000, 184000);
+verifierDevis('B Vanille 8 -> 15 fevrier', avecEmail(d(2, '2027-02-08', '2027-02-15'), $inconnu), '2026-12-18', 7, 1332000, 'longue duree', 133200, 1198800, 28000, 360000);
+verifierDevis('C idem B avec faly', avecEmail(d(2, '2027-02-08', '2027-02-15', 2, 0), 'faly@exemple.mg'), '2026-12-18', 7, 1332000, 'longue duree', 133200, 1198800, 28000, 360000);
+verifierDevis('D Vanille 8 -> 13 fevrier faly 3/1', avecEmail(d(2, '2027-02-08', '2027-02-13', 3, 1), 'faly@exemple.mg'), '2026-12-18', 5, 936000, 'fidelite', 74880, 861120, 30000, 259000);
+verifierDevis('D2 idem avec rakoto', avecEmail(d(2, '2027-02-08', '2027-02-13'), 'rakoto@exemple.mg'), '2026-12-18', 5, 936000, 'fidelite', 46800, 889200, 20000, 267000);
+verifierDevis('E Vanille 13 -> 18 juillet faly', avecEmail(d(2, '2027-07-13', '2027-07-18'), 'faly@exemple.mg'), '2026-12-18', 5, 1350000, 'aucune', 0, 1350000, 20000, 405000);
+verifierDevis('F Baobab 1 -> 15 mars', avecEmail(d(3, '2027-03-01', '2027-03-15'), $inconnu), '2026-12-18', 14, 3700000, 'longue duree', 555000, 3145000, 28000, 944000);
+verifierDevis('G Baobab 1 -> 11 mars, jour 26/02', avecEmail(d(3, '2027-03-01', '2027-03-11'), $inconnu), '2027-02-26', 10, 2600000, 'longue duree', 260000, 2340000, 28000, 2340000);
+verifierDevis('H Vanille 28/12 -> 03/01, 2 adultes 2 enfants', avecEmail(d(2, '2027-12-28', '2028-01-03', 2, 2), $inconnu), '2026-12-18', 6, 1728000, 'aucune', 0, 1728000, 24000, 519000);
+
+essai('Sejour minimal 24 -> 27 decembre : 5 nuits', str_contains(
+    (string) Tarif::controleSejourMinimal(Demande::depuisTableau(d(2, '2027-12-24', '2027-12-27'))), '5 nuits minimum'));
+essai('Sejour minimal 14 -> 16 juillet : 3 nuits', str_contains(
+    (string) Tarif::controleSejourMinimal(Demande::depuisTableau(d(2, '2027-07-14', '2027-07-16'))), '3 nuits minimum'));
+essai('Sejour minimal 20 -> 23 decembre : accepte', Tarif::controleSejourMinimal(
+    Demande::depuisTableau(d(2, '2027-12-20', '2027-12-23'))) === null);
 
 echo PHP_EOL . $total . ' essais, ' . $failures . ' echec(s).' . PHP_EOL;
 exit($failures === 0 ? 0 : 1);
