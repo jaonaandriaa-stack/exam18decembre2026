@@ -5,13 +5,15 @@ declare(strict_types=1);
 require __DIR__ . '/../vendor/autoload.php';
 
 use Bungalows\Base;
+use Bungalows\Demande;
+use Bungalows\Disponibilite;
 
 Flight::set('flight.views.path', __DIR__ . '/../app/views');
 
 /**
- * Affiche la page. Variables transmises à la vue (toutes facultatives) :
- *   saisie    : tableau des champs du formulaire, pour les réafficher
- *   resultat  : ['erreurs' => [textes], 'lignes' => [[libellé, valeur], ...],
+ * Affiche la page. Variables transmises a la vue (toutes facultatives) :
+ *   saisie    : tableau des champs du formulaire, pour les reafficher
+ *   resultat  : ['erreurs' => [textes], 'lignes' => [[libelle, valeur], ...],
  *                'detail' => [[nuit, prix], ...], 'reservable' => true|false]
  *   message   : ['type' => 'ok' | 'erreur', 'texte' => '...']
  */
@@ -25,11 +27,12 @@ function page(array $extra = []): void
         'saisie' => [],
         'resultat' => null,
         'message' => null,
+        'prochaine' => null,
     ]);
 }
 
-/** Lit les champs du formulaire de demande de séjour. */
-function demande(): array
+/** Champs du formulaire, reaffichables tels quels. */
+function champs(): array
 {
     $d = Flight::request()->data;
     return [
@@ -43,7 +46,7 @@ function demande(): array
     ];
 }
 
-/** Date du jour du formulaire (simulation). Par défaut : la vraie date du jour. */
+/** Date du jour du formulaire (simulation). Par defaut : la vraie date du jour. */
 function jourDuFormulaire(): string
 {
     $jour = (string) (Flight::request()->data->jour ?: Flight::request()->query->jour);
@@ -52,9 +55,50 @@ function jourDuFormulaire(): string
 
 Flight::route('GET /', fn () => page());
 
-// À AJOUTER PAR VOUS (voir tp-etudiant.md) :
-//   POST /devis          calcule et affiche le devis, ou les refus
-//   POST /reserver       enregistre la réservation
-//   POST /annuler/@id    annule une réservation
+// Niveau 1 : validite de la demande et disponibilite.
+Flight::route('POST /devis', function (): void {
+    $jour = jourDuFormulaire();
+    $donnees = champs();
+    $demande = Demande::depuisTableau($donnees);
+    $db = Base::ouvrir();
+
+    $erreurs = $demande->valider($db, $jour);
+    if ($erreurs === []) {
+        $conflits = Disponibilite::conflits(
+            $db,
+            $demande->idBungalow,
+            $demande->arrivee,
+            $demande->depart
+        );
+        if ($conflits > 0) {
+            $erreurs[] = 'Bungalow indisponible : ' . $conflits . ' periode(s) en conflit.';
+        }
+    }
+
+    if ($erreurs !== []) {
+        page([
+            'saisie' => $donnees,
+            'resultat' => [
+                'erreurs' => $erreurs,
+                'lignes' => [],
+                'detail' => [],
+                'reservable' => false,
+            ],
+        ]);
+        return;
+    }
+
+    page([
+        'saisie' => $donnees,
+        'resultat' => [
+            'erreurs' => [],
+            'lignes' => [['Resultat', 'Demande acceptable']],
+            'detail' => [],
+            'reservable' => false,
+        ],
+    ]);
+});
+
+// A AJOUTER : tarification, reservation, annulation, bonus.
 
 Flight::start();
