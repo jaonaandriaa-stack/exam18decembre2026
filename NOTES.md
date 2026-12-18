@@ -85,7 +85,19 @@ le ménage a eu lieu dans la journée.
 
 ## Table de décision de l'annulation
 
-À compléter au niveau 3.
+Seule la nuit d'arrivée décide de la colonne à utiliser (R14).
+
+| Jours avant l'arrivée | Hors haute saison | Haute saison (seuils doublés) |
+|---|---|---|
+| 14 ou plus (28 ou plus) | 0 % | 0 % |
+| 7 à 13 (14 à 27) | 30 % | 30 % |
+| 2 à 6 (4 à 13) | 70 % | 70 % |
+| 0 ou 1, ou arrivée dépassée (0 à 3) | 100 % | 100 % |
+
+Implémentation : `Annulation::pourcentage(int $jours, bool $haute)`, avec des
+comparaisons `>=` du palier le plus haut vers le plus bas. La pénalité est
+arrondie à l'ariary le plus proche avec `Tarif::arrondiPourcentage()`.
+`remboursement = max(0, versé − pénalité)` et `reste dû = max(0, pénalité − versé)`.
 
 ## Réponses aux questions
 
