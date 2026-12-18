@@ -6,7 +6,9 @@ require __DIR__ . '/../vendor/autoload.php';
 
 use Bungalows\Base;
 use Bungalows\Demande;
+use Bungalows\Devis;
 use Bungalows\Disponibilite;
+use Bungalows\Tarif;
 
 Flight::set('flight.views.path', __DIR__ . '/../app/views');
 
@@ -55,15 +57,22 @@ function jourDuFormulaire(): string
 
 Flight::route('GET /', fn () => page());
 
-// Niveau 1 : validite de la demande et disponibilite.
+// Niveaux 1 et 2 : controles, disponibilite et devis.
 Flight::route('POST /devis', function (): void {
     $jour = jourDuFormulaire();
     $donnees = champs();
     $demande = Demande::depuisTableau($donnees);
     $db = Base::ouvrir();
 
+    // Niveau 1 : validite de la demande.
     $erreurs = $demande->valider($db, $jour);
+
+    // Niveau 2 + R2 : controles supplementaires, uniquement si la demande est valide.
     if ($erreurs === []) {
+        $court = Tarif::controleSejourMinimal($demande);
+        if ($court !== null) {
+            $erreurs[] = $court;
+        }
         $conflits = Disponibilite::conflits(
             $db,
             $demande->idBungalow,
@@ -88,13 +97,14 @@ Flight::route('POST /devis', function (): void {
         return;
     }
 
+    $devis = Devis::calculer($db, $demande, $jour);
     page([
         'saisie' => $donnees,
         'resultat' => [
             'erreurs' => [],
-            'lignes' => [['Resultat', 'Demande acceptable']],
-            'detail' => [],
-            'reservable' => false,
+            'lignes' => $devis->lignes(),
+            'detail' => $devis->detail,
+            'reservable' => true,
         ],
     ]);
 });
