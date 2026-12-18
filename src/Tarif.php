@@ -136,6 +136,24 @@ final class Tarif
         ];
     }
 
+    /** R11 : 2 000 Ar par adulte et par nuit, sur les 7 premieres nuits seulement. */
+    public static function taxe(int $adultes, int $nbNuits): int
+    {
+        return 2000 * $adultes * min($nbNuits, 7);
+    }
+
+    /**
+     * R12 : 30 % du net arrondi au millier superieur, sans depasser le net.
+     * Arrivee dans moins de 7 jours : le net entier est exige.
+     */
+    public static function acompte(int $net, string $jour, string $arrivee): int
+    {
+        if (Dates::ecartJours($jour, $arrivee) < 7) {
+            return $net;
+        }
+        return min($net, intdiv($net * 30 + 99999, 100000) * 1000);
+    }
+
     /** Refus de sejour trop court, ou null si le sejour est assez long. */
     public static function controleSejourMinimal(Demande $demande): ?string
     {
