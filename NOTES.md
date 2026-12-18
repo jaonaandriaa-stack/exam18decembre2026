@@ -26,8 +26,13 @@ Au niveau 2, nous avons convenu ensemble des noms de méthodes avant de coder :
 | `Saison` | Saison de chaque nuit (100/120/150), vendredi et samedi, période de Noël |
 | `Tarif` | Prix des nuits, séjour minimal, remises, taxe, acompte |
 | `Devis` | Assemblage du devis et lignes affichées |
-| `Reservation` / `Annulation` | (à venir) `BEGIN IMMEDIATE`, pénalités et remboursements |
-| `Recherche` | (à venir) Prochaine arrivée libre (bonus A) |
+| `Reservation` | `BEGIN IMMEDIATE`, revalidations sous verrou et insertion |
+| `Annulation` | Pénalités, remboursement, reste dû, suppression logique |
+| `Recherche` | Prochaine arrivée libre sur un horizon d'un an (bonus A) |
+
+Routes : `GET /`, `POST /devis`, `POST /reserver`, `POST /annuler/@id`, `POST /prochaine`.
+Le script `tests/verifier.php` rejoue les 47 jeux d'essai du TP ; `concurrence.php`
+montre la double réservation sans verrou et son refus avec `BEGIN IMMEDIATE`.
 
 Les routes de `public/index.php` restent courtes : elles lisent la requête, appellent
 une classe de `src/`, puis transmettent le résultat à la vue.
@@ -82,6 +87,7 @@ le ménage a eu lieu dans la journée.
 |---|---|---|---|
 | 1 | `6bc28bd` | Manquaient les fermetures et le paramètre « ignorer » | `dd2e76f` |
 | 2 | `b13ebe2` | `format('N') >= 5` comptait le dimanche comme nuit de week-end | `66b5948` |
+| 3 | `95db357` | Vérifier que la transaction est fermée aussi quand la disponibilité échoue | `be4311a` |
 
 ## Table de décision de l'annulation
 
@@ -105,9 +111,18 @@ arrondie à l'ariary le plus proche avec `Tarif::arrondiPourcentage()`.
 2. Voir « Question 2 » ci-dessus.
 3. **Non cumulable** (R10) : la remise existe bien mais on ne garde que la plus forte. Dans l'exemple C, Faly a 5 séjours terminés donc 8 % de fidélité, mais le séjour fait 7 nuits donc 10 % de longue durée : on garde 10 %, les 8 % sont écartés. **Non applicable** (R9) : la règle ne s'active même pas. Dans l'exemple E, une nuit est de haute saison, donc le pourcentage de fidélité vaut 0 avant même la comparaison : il n'y a rien à écarter.
 4. La taxe est de 2 000 Ar par adulte et par nuit, mais seulement sur les 7 premières nuits (R11). Pour 14 nuits et 2 adultes : `2 000 × 2 × min(14, 7) = 28 000 Ar`, pas `56 000 Ar`.
-5. En attente du niveau 3.
-6. En attente du niveau 3.
-7. En attente du niveau 3.
+5. Les deux annulations ont lieu 13 jours avant l'arrivée. Hors haute saison, 13 jours tombe dans le palier « 7 à 13 » donc pénalité 30 %. Mais l'arrivée du 15 juillet 2027 est de haute saison (la borne du 15 juillet est incluse), donc R14 double les seuils : le palier 30 % devient « 14 à 27 jours », et le palier 70 % devient « 4 à 13 jours ». Treize jours tombe alors dans 4–13, donc 70 %. Seule la nuit d'arrivée compte, pas tout le séjour.
+6. `DELETE` détruirait l'historique. Deux informations perdues : le montant versé (et donc la preuve du remboursement dû au client) et le calcul de fidélité (R9), car les séjours terminés `CONFIRMEE` donnent droit à une remise. On perdrait aussi la pénalité, la date d'annulation et la preuve qu'un litige a existé. La suppression logique garde la ligne, passe le statut à `ANNULEE` et libère le bungalow sans effacer les faits.
+7. **Séquence sans verrou** (double réservation) :
+   - Client A lit « pas de conflit » pour Vanille 10 → 13 mai.
+   - Client B lit « pas de conflit » pour le même séjour (A n'a pas encore écrit).
+   - Client A insère sa réservation.
+   - Client B insère la sienne : les deux dorment dans le même bungalow.
+   Avec `BEGIN IMMEDIATE`, A prend le verrou d'écriture avant de lire. B essaie aussi d'ouvrir `BEGIN IMMEDIATE` mais SQLite le bloque (`database is locked`) tant que A n'a pas fait `COMMIT` ou `ROLLBACK`. Quand B peut enfin lire, l'insertion de A est visible et la requête de disponibilité trouve un conflit : B est refusé. L'ordre devient « lire → décider → écrire » atomique.
+
+## Question bonus (déclencheur)
+
+Le déclencheur ne rend pas `BEGIN IMMEDIATE` inutile. Il protège la base contre un `INSERT` écrit à la main ou par un autre programme (défense en profondeur), mais il ne remplace pas le raisonnement de l'application : sans transaction verrouillée tôt, deux clients peuvent encore lire « libre » en même temps, puis l'un des deux échoue au moment de l'insertion avec une erreur SQL au lieu d'un refus propre affiché à l'utilisateur. `BEGIN IMMEDIATE` évite la course côté application ; le déclencheur reste le filet de sécurité.
 
 ## Bogue le plus instructif
 
