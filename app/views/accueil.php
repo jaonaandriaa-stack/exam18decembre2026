@@ -95,6 +95,32 @@ $s = $saisie;
 <?php endif; ?>
 
 <section>
+  <h2>Bonus : prochaine arrivée libre</h2>
+  <form method="post" action="/prochaine" class="grille">
+    <label>Bungalow
+      <select name="id_bungalow">
+        <?php foreach ($bungalows as $b): ?>
+          <option value="<?= $e($b['id']) ?>" <?= ((int) ($prochaine['id_bungalow'] ?? 1) === (int) $b['id']) ? 'selected' : '' ?>>
+            <?= $e($b['nom']) ?>
+          </option>
+        <?php endforeach; ?>
+      </select>
+    </label>
+    <label>Nuits consécutives <input type="number" name="nuits" min="1" value="<?= $e($prochaine['nuits'] ?? 3) ?>"></label>
+    <label>Rechercher à partir du <input type="date" name="depuis" value="<?= $e($prochaine['depuis'] ?? $jour) ?>"></label>
+    <label>Date du jour (simulation) <input type="date" name="jour" value="<?= $e($jour) ?>"></label>
+    <label>&nbsp;<button type="submit">Chercher</button></label>
+  </form>
+  <?php if ($prochaine !== null): ?>
+    <p>
+      Première arrivée libre pour <?= $e($prochaine['nuits']) ?> nuit(s) à partir du
+      <?= $e($prochaine['depuis']) ?> :
+      <strong><?= $prochaine['date'] !== null ? $e($prochaine['date']) : 'aucune dans un an' ?></strong>
+    </p>
+  <?php endif; ?>
+</section>
+
+<section>
   <h2>Réservations</h2>
   <table>
     <tr><th>N°</th><th>Bungalow</th><th>Client</th><th>Séjour</th><th class="n">Net</th><th class="n">Versé</th><th>Statut</th><th></th></tr>

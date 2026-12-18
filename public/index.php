@@ -9,6 +9,7 @@ use Bungalows\Base;
 use Bungalows\Demande;
 use Bungalows\Devis;
 use Bungalows\Disponibilite;
+use Bungalows\Recherche;
 use Bungalows\Reservation;
 use Bungalows\Tarif;
 
@@ -198,6 +199,24 @@ Flight::route('POST /annuler/@id', function (string $id): void {
     page(['message' => ['type' => $resultat['type'], 'texte' => $resultat['texte']]]);
 });
 
-// Bonus A : prochaine arrivee libre.
+// Bonus A : prochaine arrivee libre pour un nombre de nuits donne.
+Flight::route('POST /prochaine', function (): void {
+    $jour = jourDuFormulaire();
+    $d = Flight::request()->data;
+    $idBungalow = (int) $d->id_bungalow;
+    $nuits = (int) $d->nuits;
+    $depuis = (string) ($d->depuis ?: $jour);
+    $db = Base::ouvrir();
+
+    $date = Recherche::prochaineArrivee($db, $idBungalow, $nuits, $depuis, $jour);
+    page([
+        'prochaine' => [
+            'id_bungalow' => $idBungalow,
+            'nuits' => $nuits,
+            'depuis' => $depuis,
+            'date' => $date,
+        ],
+    ]);
+});
 
 Flight::start();
