@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace Bungalows;
 
+use PDO;
+
 /** Regles de tarification R5 a R12. Tous les calculs se font en entiers. */
 final class Tarif
 {
@@ -54,6 +56,84 @@ final class Tarif
             $total += self::prixNuit($base, $nuit);
         }
         return $total;
+    }
+
+    /** R8 : 10 % des 7 nuits, 15 % des 14 nuits. */
+    public static function pourcentageLongueDuree(int $nbNuits): int
+    {
+        if ($nbNuits >= 14) {
+            return 15;
+        }
+        if ($nbNuits >= 7) {
+            return 10;
+        }
+        return 0;
+    }
+
+    /** Nombre de sejours termines (CONFIRMEE, depart <= jour) pour un courriel. */
+    public static function nbSejoursTermines(PDO $db, string $email, string $jour): int
+    {
+        $st = $db->prepare(
+            "SELECT COUNT(*) FROM reservation
+             WHERE statut = 'CONFIRMEE'
+               AND depart <= :jour
+               AND UPPER(TRIM(email)) = :email"
+        );
+        $st->execute([
+            ':jour' => $jour,
+            ':email' => strtoupper(trim($email)),
+        ]);
+        return (int) $st->fetchColumn();
+    }
+
+    /** R9 : 5 % des 2 sejours, 8 % des 5, jamais en haute saison. */
+    public static function pourcentageFidelite(PDO $db, string $email, string $jour, array $nuits): int
+    {
+        foreach ($nuits as $nuit) {
+            if (Saison::estHaute($nuit)) {
+                return 0;
+            }
+        }
+        $nb = self::nbSejoursTermines($db, $email, $jour);
+        if ($nb >= 5) {
+            return 8;
+        }
+        if ($nb >= 2) {
+            return 5;
+        }
+        return 0;
+    }
+
+    /** Arrondi a l'ariary le plus proche, 0,5 vers le haut, sans flottant. */
+    public static function arrondiPourcentage(int $base, int $pourcentage): int
+    {
+        return intdiv($base * $pourcentage + 50, 100);
+    }
+
+    /**
+     * R10 : une seule remise, la plus forte. En cas d'egalite, la remise de
+     * longue duree est retenue.
+     *
+     * @return array{type: string, pourcentage: int, montant: int}
+     */
+    public static function remise(int $sousTotal, int $nbNuits, int $pourcentageFidelite): array
+    {
+        $longue = self::pourcentageLongueDuree($nbNuits);
+        if ($longue === 0 && $pourcentageFidelite === 0) {
+            return ['type' => 'aucune', 'pourcentage' => 0, 'montant' => 0];
+        }
+        if ($longue >= $pourcentageFidelite) {
+            return [
+                'type' => 'longue duree',
+                'pourcentage' => $longue,
+                'montant' => self::arrondiPourcentage($sousTotal, $longue),
+            ];
+        }
+        return [
+            'type' => 'fidelite',
+            'pourcentage' => $pourcentageFidelite,
+            'montant' => self::arrondiPourcentage($sousTotal, $pourcentageFidelite),
+        ];
     }
 
     /** Refus de sejour trop court, ou null si le sejour est assez long. */
