@@ -23,9 +23,9 @@ Au niveau 2, nous avons convenu ensemble des noms de méthodes avant de coder :
 | `Dates` | Lecture stricte `AAAA-MM-JJ`, écart en jours, ajout, liste des nuits |
 | `Demande` | Données du formulaire, validation R1/R3/R4, places occupées |
 | `Disponibilite` | Un seul `SELECT COUNT(*)` avec paramètres liés pour les conflits (réservations + fermetures) |
-| `Saison` | (à venir) Saison de chaque nuit, week-end, période de Noël |
-| `Tarif` | (à venir) Prix des nuits, séjour minimal, remises, taxe, acompte |
-| `Devis` | (à venir) Assemblage du devis et lignes affichées |
+| `Saison` | Saison de chaque nuit (100/120/150), vendredi et samedi, période de Noël |
+| `Tarif` | Prix des nuits, séjour minimal, remises, taxe, acompte |
+| `Devis` | Assemblage du devis et lignes affichées |
 | `Reservation` / `Annulation` | (à venir) `BEGIN IMMEDIATE`, pénalités et remboursements |
 | `Recherche` | (à venir) Prochaine arrivée libre (bonus A) |
 
@@ -71,6 +71,17 @@ le ménage a eu lieu dans la journée.
 | 4 | R3 | 2 adultes + 5 enfants | `ceil(2 + 5/2) = 5` places, refus sur Vanille (4 places) | Jeu d'essai du niveau 1 |
 | 5 | R1 | Arrivée le jour même | Autorisée (`arrivee >= jour`) | Essai complémentaire avec `jour = 2027-02-10` |
 | 6 | R2 | Réservation ANNULEE | Filtrée par `statut = 'CONFIRMEE'`, elle ne bloque plus | À vérifier au niveau 3 |
+| 7 | R6 | Dimanche 14 février | Uniquement vendredi et samedi : `format('N') === 5 ou 6` (bug corrigé avec `>= 5`) | Exemples B, F, G, H |
+| 8 | R9 | Faly : 5 séjours terminés mais séjour en haute saison | Remise de fidélité « non applicable », pas seulement « écartée » | Exemple E |
+| 9 | R10 | 7 nuits + 5 séjours terminés | 10 % > 8 %, remise de longue durée retenue, sans cumul | Exemple C |
+| 10 | R12 | Arrivée le 1er mars, jour simulé 26 février | Écart de 3 jours < 7 : net entier exigé | Exemple G |
+
+## Relectures croisées
+
+| Niveau | Hash relu | Remarque faite à l'autre | Suite donnée (hash) |
+|---|---|---|---|
+| 1 | `6bc28bd` | Manquaient les fermetures et le paramètre « ignorer » | `dd2e76f` |
+| 2 | `b13ebe2` | `format('N') >= 5` comptait le dimanche comme nuit de week-end | `66b5948` |
 
 ## Table de décision de l'annulation
 
@@ -80,12 +91,12 @@ le ménage a eu lieu dans la journée.
 
 1. Voir « Question 1 » ci-dessus.
 2. Voir « Question 2 » ci-dessus.
-3. En attente du niveau 2.
-4. En attente du niveau 2.
+3. **Non cumulable** (R10) : la remise existe bien mais on ne garde que la plus forte. Dans l'exemple C, Faly a 5 séjours terminés donc 8 % de fidélité, mais le séjour fait 7 nuits donc 10 % de longue durée : on garde 10 %, les 8 % sont écartés. **Non applicable** (R9) : la règle ne s'active même pas. Dans l'exemple E, une nuit est de haute saison, donc le pourcentage de fidélité vaut 0 avant même la comparaison : il n'y a rien à écarter.
+4. La taxe est de 2 000 Ar par adulte et par nuit, mais seulement sur les 7 premières nuits (R11). Pour 14 nuits et 2 adultes : `2 000 × 2 × min(14, 7) = 28 000 Ar`, pas `56 000 Ar`.
 5. En attente du niveau 3.
 6. En attente du niveau 3.
 7. En attente du niveau 3.
 
 ## Bogue le plus instructif
 
-À compléter en fin de TP.
+Le sous-total de l'exemple B (8 → 15 février) valait 1 368 000 Ar au lieu de 1 332 000 Ar. La cause : `Saison::estWeekEnd()` utilisait `format('N') >= 5`, ce qui incluait le dimanche (7). Or seules les nuits du vendredi (5) et du samedi (6) sont majorées. Deux nuits supplémentaires étaient donc comptées à 216 000 Ar au lieu de 180 000 Ar. Correction : tester explicitement `5 ou 6`, puis relancer `php tests/verifier.php` : les exemples B, F, G et H sont revenus aux valeurs de l'énoncé. Le jeu d'essai écrit à la main avant le codage a permis de repérer l'écart.
